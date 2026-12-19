@@ -1,0 +1,930 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Loupiot</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0a0d14">
+<meta name="apple-mobile-web-app-title" content="Loupiot">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<!--
+  Visage : FaceKit, extrait de desk-robot (github.com/cgro00/desk-robot)
+  MIT License, Copyright (c) 2026 Casey (github.com/cgro00)
+  Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+  documentation files, to deal in the Software without restriction, subject to the inclusion of this notice.
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
+-->
+<style>
+  :root { --bg: #0a0d14; --amber: #f2b45c; --line: rgba(242,180,92,.3); color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; background: var(--bg); color: var(--amber); overflow: hidden;
+    font: 15px/1.3 system-ui, -apple-system, sans-serif; -webkit-user-select: none; user-select: none;
+    -webkit-tap-highlight-color: transparent; }
+  body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  #stage { height: 100%; }
+  #face { display: block; width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
+  #hint { position: fixed; top: calc(env(safe-area-inset-top) + 10px); left: 0; right: 0; text-align: center;
+    opacity: .6; pointer-events: none; }
+  #panel { position: fixed; left: 0; right: 0; bottom: 0; display: grid; gap: 10px; justify-items: center;
+    padding: 12px calc(env(safe-area-inset-right) + 12px) calc(env(safe-area-inset-bottom) + 12px) calc(env(safe-area-inset-left) + 12px);
+    background: rgba(10,13,20,.92); border-top: 1px solid var(--line); transform: translateY(100%); transition: transform .2s; }
+  #panel.open { transform: none; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center; }
+  button, select { font: inherit; color: var(--amber); background: transparent; border: 1px solid var(--line);
+    border-radius: 6px; padding: 8px 12px; min-height: 40px; }
+  button[aria-pressed="true"] { background: var(--amber); color: var(--bg); }
+  button:focus-visible, select:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+  #info { position: fixed; inset: env(safe-area-inset-top) env(safe-area-inset-right) auto env(safe-area-inset-left);
+    display: flex; justify-content: space-between; padding: 2vh 3vw; pointer-events: none; font-variant-numeric: tabular-nums; }
+  #clock { font-size: clamp(28px, 11vh, 72px); font-weight: 300; line-height: 1; }
+  #date, #wx { font-size: clamp(13px, 4vh, 20px); opacity: .7; }
+  #wx { display: flex; align-items: center; justify-content: flex-end; gap: 1.5vh; }
+  #wxi { height: clamp(28px, 9vh, 56px); aspect-ratio: 1; image-rendering: pixelated; }
+  #wxt { text-align: right; white-space: pre-line; }
+  input { font: inherit; font-size: 16px; color: var(--amber); background: transparent; border: 1px solid var(--line);
+    border-radius: 6px; padding: 8px 12px; min-height: 40px; width: 11em; -webkit-user-select: text; user-select: text; }
+  input:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+  #veil { position: fixed; inset: 0; z-index: 4; background: #000; opacity: var(--veil, 0); pointer-events: none; transition: opacity 2s; }
+  body[data-mode="soir"] { --veil: .45; }
+  body[data-mode="nuit"] { --veil: .7; }
+  #panel { z-index: 6; }
+  #face, #info { transform: translate(var(--sx, 0px), var(--sy, 0px)); transition: opacity 2s; }
+  body[data-mode="nuit"] #date, body[data-mode="nuit"] #wx { display: none; }
+  #ctl { position: fixed; right: calc(env(safe-area-inset-right) + 14px); bottom: calc(env(safe-area-inset-bottom) + 12px); z-index: 7;
+    display: flex; gap: 4px; visibility: hidden; opacity: 0; transition: opacity .3s; }
+  #ctl.show { visibility: visible; opacity: .75; }
+  #ctl button { position: relative; width: 40px; height: 40px; min-height: 0; padding: 0; border: 0; display: grid; place-items: center; }
+  #color::before { content: ""; position: absolute; inset: 6px; border: 1.5px solid var(--amber); border-radius: 50%; }
+  #color::after { content: ""; position: absolute; inset: 12px; border-radius: 50%; background: var(--amber); }
+  #timer, #qmenu { position: fixed; right: calc(env(safe-area-inset-right) + 14px); bottom: calc(env(safe-area-inset-bottom) + 58px); z-index: 7;
+    display: none; flex-direction: column; gap: 6px; padding: 10px; background: rgba(10,13,20,.92); border: 1px solid var(--line); border-radius: 10px; }
+  #timer.open, #qmenu.open { display: flex; }
+  #sleepleft { text-align: center; opacity: .7; }
+  summary { padding: 6px 0; text-align: center; }
+  .credit { margin: 0; font-size: 12px; opacity: .6; text-align: center; }
+  #bubble { position: fixed; top: calc(env(safe-area-inset-top) + 2vh); left: 50%; transform: translateX(-50%); z-index: 3; margin: 0; max-width: 44vw;
+    padding: 8px 14px; border: 1px solid var(--line); border-radius: 12px; background: rgba(10,13,20,.85); text-align: center;
+    font-size: clamp(14px, 4.5vh, 22px); opacity: 0; transition: opacity .4s; pointer-events: none; }
+  #bubble.show { opacity: 1; }
+  body[data-end] { --veil: 1; }
+  #turn { display: none; }
+  @media (orientation: portrait) {
+    #turn { display: grid; position: fixed; inset: 0; z-index: 5; place-items: center; padding: 2rem;
+      text-align: center; background: var(--bg); font-size: 18px; }
+  }
+</style>
+</head>
+<body>
+<main id="stage"><canvas id="face" width="128" height="64" role="img" aria-label="Loupiot"></canvas></main>
+<p id="hint">Touche l'écran</p>
+<p id="bubble" role="status" aria-live="polite"></p>
+<section id="panel" aria-label="Réglages">
+  <details><summary>Visage et outils de test</summary>
+  <div class="row" id="emotions" role="group" aria-label="Émotion"></div>
+  <div class="row">
+    <label>Visage <select id="pack"></select></label>
+    <button id="sleep" aria-pressed="false">Dormir</button>
+    <button id="talk" aria-pressed="false">Parler</button>
+    <button id="vtest">Tester la voix</button>
+    <label>Mode <select id="mode"><option value="auto">Auto</option><option value="jour">Jour</option><option value="soir">Soir</option><option value="nuit">Nuit</option></select></label>
+    <button id="awake" aria-pressed="false">Écran allumé</button>
+  </div>
+  </details>
+  <div class="row"><button id="voice" aria-pressed="true">Voix</button></div>
+  <form class="row" id="cityform"><label>Ville <input id="cityq" placeholder="ex. Lyon" autocomplete="off"></label><button>Valider</button><button type="button" id="wxdemo">Test icônes</button></form>
+  <p class="credit">Voix de Loupiot : ElevenLabs</p>
+</section>
+<aside id="info"><div><div id="clock"></div><div id="date"></div></div><div id="wx"><canvas id="wxi" width="11" height="11" hidden></canvas><span id="wxt"></span></div></aside>
+<div id="timer" role="menu" aria-label="Minuteur de sommeil"><span id="sleepleft">Minuteur</span>
+  <button data-min="15">15 min</button><button data-min="30">30 min</button><button data-min="45">45 min</button><button data-min="60">60 min</button><button data-min="90">90 min</button><button id="timercancel" hidden>Annuler</button></div>
+<div id="qmenu" role="menu" aria-label="Parler au compagnon"><button data-q="heure">Quelle heure ?</button><button data-q="meteo">La météo ?</button><button data-q="truc">Raconte-moi un truc</button></div>
+<nav id="ctl" aria-label="Boutons">
+  <button id="btn-talk" aria-label="Parler au compagnon" aria-expanded="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg></button>
+  <button id="btn-timer" aria-label="Minuteur de sommeil" aria-expanded="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg></button>
+  <button id="color" aria-label="Couleur"></button>
+  <button id="btn-set" aria-label="Réglages"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
+</nav>
+<div id="veil"></div>
+<p id="turn">Tourne ton téléphone en paysage.</p>
+
+<script>
+const FaceKit = (() => {
+  const W = 128, H = 64;
+  const EYE_KEYS = ["w", "h", "rt", "rb", "st", "sb", "lid", "cheek", "dx", "dy"];
+  const EYE_DEF = { w: 34, h: 34, rt: 12, rb: 12, st: 0, sb: 0, lid: 0, cheek: 0, dx: 0, dy: 0 };
+  const LIMITS = { w: [4, 120], h: [2, 64], rt: [0, 32], rb: [0, 32], st: [-30, 30], sb: [-30, 30],
+                   lid: [0, 40], cheek: [0, 40], dx: [-30, 30], dy: [-30, 30] };
+  const BANG = ["###", "###", "###", "###", "###", "###", "###", "...", "###", "###"];
+  const QUESTION = [".#####.", "##...##", "##...##", ".....##", "....##.", "...##..", "..##...", "..##...", ".......", "..##...", "..##..."];
+  const HEART = [".##.##.", "#######", "#######", ".#####.", "..###..", "...#..."];
+  const clamp = (x, lo, hi) => x < lo ? lo : x > hi ? hi : x;       // as Arduino's constrain()
+  const rnd = (a, b) => a + Math.floor(Math.random() * (b - a));   // as Arduino's random(a, b)
+  const approach = (c, t, f) => c + (t - c) * f;
+  const fl = Math.floor;
+  let fallback = null;   // Rocky's pack, resolved: what the robot uses for anything a pack leaves out
+
+  function readEye(o, base) {
+    const e = { ...base };
+    if (o) for (const k of EYE_KEYS) if (typeof o[k] === "number") e[k] = clamp(o[k], LIMITS[k][0], LIMITS[k][1]);
+    return e;
+  }
+  // A pack file -> what the drawing code uses (Face::applyPackJson).
+  function resolve(p, emotions) {
+    const fb = fallback;
+    const r = {
+      name: p.name || "unnamed", gap: clamp(p.gap ?? 16, 0, 60), y: clamp(p.y ?? 0, -20, 20),
+      cyclops: !!p.cyclops, outline: !!p.outline, glint: p.glint !== false,
+      mouth: p.mouth === "always" ? 1 : p.mouth === "never" ? 2 : 0,
+      asleep: readEye(p.asleep, fb ? fb.asleep : { ...EYE_DEF, w: 30, h: 3, rt: 1, rb: 1 }), looks: {},
+    };
+    for (const name of emotions) {
+      const e = p.emotions && p.emotions[name];
+      if (!e) {
+        r.looks[name] = fb && fb.looks[name] ? fb.looks[name]
+          : { l: { ...EYE_DEF }, r: { ...EYE_DEF }, gazeX: 0, gazeY: 0, pop: 0.12, smile: 0, fx: new Set() };
+        continue;
+      }
+      const l = readEye(e, EYE_DEF);
+      r.looks[name] = {
+        l, r: readEye(e.right, l), pop: clamp(e.pop ?? 0.12, 0, 0.6), smile: clamp(e.smile ?? 0, -6, 6),
+        gazeX: clamp((e.gaze || [])[0] ?? 0, -20, 20), gazeY: clamp((e.gaze || [])[1] ?? 0, -20, 20),
+        fx: new Set(e.fx || []),
+      };
+    }
+    return r;
+  }
+
+  function morph(c, t, f) { for (const k of EYE_KEYS) c[k] = approach(c[k], t[k], f); }
+
+  function inEye(g, x, y) {
+    if (x < g.left || x >= g.right || y < g.top || y >= g.bot) return false;
+    const u = (x - g.cx) / (g.w * 0.5) * g.inner;
+    const topCut = g.st >= 0 ? g.st * (u + 1) * 0.5 : -g.st * (1 - u) * 0.5;
+    const botCut = g.sb >= 0 ? g.sb * (u + 1) * 0.5 : -g.sb * (1 - u) * 0.5;
+    const hh = g.bot - g.top;
+    const yy = y - topCut * (g.bot - y) / hh + botCut * (y - g.top) / hh;
+    if (yy < g.top + g.lid || yy >= g.bot) return false;
+    if (yy < g.top + g.rt) {
+      const qx = clamp(x, g.left + g.rt, g.right - g.rt), dx = x - qx, dy = yy - (g.top + g.rt);
+      if (dx * dx + dy * dy > g.rt * g.rt) return false;
+    }
+    if (yy > g.bot - g.rb) {
+      const qx = clamp(x, g.left + g.rb, g.right - g.rb), dx = x - qx, dy = yy - (g.bot - g.rb);
+      if (dx * dx + dy * dy > g.rb * g.rb) return false;
+    }
+    if (g.cheek > 0.5) {
+      const rr = g.w, ccy = g.bot + rr - g.cheek, dx = x - g.cx, dy = y - ccy;
+      if (dx * dx + dy * dy < rr * rr) return false;
+    }
+    return true;
+  }
+
+  class Sim {
+    constructor(pack, emotion = "neutral", now = performance.now()) {
+      this.pack = pack; this.buf = new Uint8Array(W * H);
+      this.emotion = null; this.idle = true; this.still = false; this.asleep = false;
+      this.talking = false; this.mouthLevel = 0; this.mouth = 0;
+      this.blink = 0; this.blinkClosing = false;
+      this.gazeX = 0; this.gazeY = 0; this.gtx = 0; this.gty = 0;
+      this.pupilX = 0; this.pupilY = 0; this.ptx = 0; this.pty = 0; this.nextPupil = now + rnd(300, 1500);
+      this.pop = 0; this.squint = 0; this.tearY = -1; this.thinkDots = 0; this.jitter = 0;
+      this.hearts = [0, 1, 2].map(() => ({ alive: false, x: 0, y: 0, age: 0 })); this.heartSide = false;
+      this.zeds = [0, 1, 2].map(() => ({ alive: false, x: 0, y: 0, age: 0 }));
+      this.breath = 0; this.twitch = 0; this.frame = 0;
+      this.nextBlink = now + rnd(800, 4000); this.nextSaccade = now + rnd(500, 2500); this.nextSquint = now + rnd(4000, 12000);
+      this.nextTear = 0; this.nextDot = 0; this.nextHeart = 0; this.nextZed = now + 800; this.nextTwitch = now + rnd(5000, 9000);
+      this.since = now;
+      this.setEmotion(emotion, now);
+      const look = pack.looks[emotion];
+      this.curL = { ...look.l }; this.curR = { ...look.r }; this.smile = look.smile; this.pop = 0;
+    }
+    setPack(pack, now = performance.now()) {
+      this.pack = pack;
+      const e = this.emotion; this.emotion = null; this.setEmotion(e, now);
+      if (this.still) this.setStill(e, now);
+    }
+    setEmotion(e, now = performance.now()) {
+      if (e !== this.emotion) {
+        this.pop = 1; this.since = now; this.tearY = -1; this.nextTear = now + 1500; this.thinkDots = 0;
+        for (const h of this.hearts) h.alive = false;
+        this.nextHeart = now + 200;
+      }
+      this.emotion = e;
+      const look = this.pack.looks[e];
+      this.gtx = look.gazeX; this.gty = look.gazeY;
+    }
+    setAsleep(on, now = performance.now()) {
+      if (on === this.asleep) return;
+      this.asleep = on;
+      if (on) {
+        for (const z of this.zeds) z.alive = false;
+        this.nextZed = now + 800; this.nextTwitch = now + rnd(5000, 9000); this.gtx = this.gty = 0;
+      } else { this.pop = 1; this.blink = 0; this.setEmotion(this.emotion, now); }
+    }
+    // Face::setStill: the emotion settled, no blinks, glances or flourishes.
+    setStill(e, now = performance.now()) {
+      this.still = true; this.asleep = false; this.setEmotion(e, now);
+      const look = this.pack.looks[e];
+      this.curL = { ...look.l }; this.curR = { ...look.r }; this.smile = look.smile;
+      this.blink = 0; this.blinkClosing = false; this.pop = this.squint = this.twitch = 0;
+      this.gazeX = this.gtx; this.gazeY = this.gty; this.mouth = 0; this.talking = false; this.jitter = 0;
+      this.pupilX = this.pupilY = this.ptx = this.pty = 0;
+    }
+
+    step(now) {
+      this.frame++;
+      if (this.still) return;
+      const look = this.pack.looks[this.emotion], P = this.pack;
+      const f = this.asleep ? 0.12 : 0.25;
+      morph(this.curL, this.asleep ? P.asleep : look.l, f);
+      morph(this.curR, this.asleep ? P.asleep : look.r, f);
+      this.smile = approach(this.smile, this.asleep ? 0 : look.smile, f);
+      this.pop *= 0.82; this.squint *= 0.85;
+
+      if (this.asleep) {
+        this.breath += 0.035; this.blink = 0; this.blinkClosing = false; this.twitch *= 0.8;
+        if (now >= this.nextTwitch) { this.twitch = 1; this.nextTwitch = now + rnd(6000, 12000); }
+        if (now >= this.nextZed) {
+          for (const z of this.zeds) {
+            if (!z.alive) {
+              z.alive = true; z.age = 0;
+              z.x = Math.min(P.cyclops ? W / 2 + this.curL.w / 2 + 2 : W / 2 + P.gap / 2 + this.curL.w + 2, 108);
+              z.y = H / 2 - 6;
+              break;
+            }
+          }
+          this.nextZed = now + rnd(1100, 1700);
+        }
+        for (const z of this.zeds) {
+          if (!z.alive) continue;
+          z.age += 0.012; z.y -= 0.32; z.x += 0.22;
+          if (z.age >= 1 || z.y < -12) z.alive = false;
+        }
+        this.gazeX = approach(this.gazeX, 0, 0.2); this.gazeY = approach(this.gazeY, 0, 0.2);
+        this.mouth = approach(this.mouth, 0, 0.3);
+        return;
+      }
+
+      if (this.blinkClosing) {
+        this.blink += 0.45;
+        if (this.blink >= 1) { this.blink = 1; this.blinkClosing = false; }
+      } else if (this.blink > 0) this.blink = Math.max(0, this.blink - 0.28);
+
+      if (this.idle) {
+        if (now >= this.nextBlink) {
+          this.blinkClosing = true; this.nextBlink = now + rnd(2200, 6000);
+          if (rnd(0, 100) < 20) this.nextBlink = now + 400;
+        }
+        const looksSomewhere = look.gazeX !== 0 || look.gazeY !== 0;
+        if (now >= this.nextSaccade && !looksSomewhere) {
+          this.gtx = rnd(-8, 9); this.gty = rnd(-4, 5);
+          if (rnd(0, 100) < 40) this.gtx = this.gty = 0;
+          this.nextSaccade = now + rnd(1200, 4000);
+        }
+        if (now >= this.nextPupil) {   // the pupils look at something new (Face::stepAnimation)
+          if (rnd(0, 100) < 35) { this.ptx = rnd(-25, 26) / 100; this.pty = rnd(-20, 21) / 100; }
+          else { this.ptx = rnd(-90, 91) / 100; this.pty = rnd(-60, 61) / 100; }
+          this.nextPupil = now + rnd(600, 2600);
+        }
+        if (now >= this.nextSquint && this.emotion === "neutral") { this.squint = 1; this.nextSquint = now + rnd(8000, 16000); }
+      }
+
+      if (look.fx.has("tear")) {
+        if (this.tearY < 0 && now >= this.nextTear) this.tearY = 0;
+        if (this.tearY >= 0) {
+          this.tearY += 0.7;
+          if (this.tearY > H) { this.tearY = -1; this.nextTear = now + rnd(2500, 5000); }
+        }
+      }
+      if (look.fx.has("dots") && now >= this.nextDot) { this.thinkDots = (this.thinkDots + 1) % 4; this.nextDot = now + 420; }
+      if (look.fx.has("hearts") && now >= this.nextHeart) {
+        for (const h of this.hearts) {
+          if (!h.alive) {
+            h.alive = true; h.age = 0; this.heartSide = !this.heartSide;
+            h.x = this.heartSide ? W / 2 + P.gap / 2 + this.curR.w + 2 : W / 2 - P.gap / 2 - this.curL.w - 9;
+            if (P.cyclops) h.x = this.heartSide ? W / 2 + this.curL.w / 2 + 3 : W / 2 - this.curL.w / 2 - 10;
+            h.y = H / 2 + 6;
+            break;
+          }
+        }
+        this.nextHeart = now + rnd(600, 1000);
+      }
+      for (const h of this.hearts) {
+        if (!h.alive) continue;
+        h.age += 0.015; h.y -= 0.45;
+        if (h.age >= 1 || h.y < -6) h.alive = false;
+      }
+      this.jitter = (look.fx.has("shake") && this.frame % 3 === 0) ? rnd(-1, 2) : 0;
+
+      const mouthGoal = this.talking ? clamp(0.15 + this.mouthLevel * 4, 0.15, 1) : 0;
+      this.mouth = approach(this.mouth, mouthGoal, this.talking ? 0.5 : 0.3);
+      this.gazeX = approach(this.gazeX, this.gtx, 0.35); this.gazeY = approach(this.gazeY, this.gty, 0.35);
+      this.pupilX = approach(this.pupilX, this.ptx, 0.5); this.pupilY = approach(this.pupilY, this.pty, 0.5);
+    }
+
+    // ── pixels ──
+    dot(x, y, c) { if (x >= 0 && y >= 0 && x < W && y < H) this.buf[y * W + x] = c; }
+    rect(x, y, w, h, c) { for (let j = 0; j < h; ++j) for (let i = 0; i < w; ++i) this.dot(x + i, y + j, c); }
+    roundBox(x, y, w, h, r, c) {
+      r = Math.min(r, Math.min(w, h) * 0.5);
+      for (let j = 0; j < h; ++j) for (let i = 0; i < w; ++i) {
+        const px = i + 0.5, py = j + 0.5, qx = clamp(px, r, w - r), qy = clamp(py, r, h - r);
+        if ((px - qx) * (px - qx) + (py - qy) * (py - qy) <= r * r) this.dot(x + i, y + j, c);
+      }
+    }
+    line(x0, y0, x1, y1) {
+      const dx = Math.abs(x1 - x0), sx = x0 < x1 ? 1 : -1, dy = -Math.abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
+      let err = dx + dy;
+      for (;;) {
+        this.dot(x0, y0, 1);
+        if (x0 === x1 && y0 === y1) break;
+        const e2 = 2 * err;
+        if (e2 >= dy) { err += dy; x0 += sx; }
+        if (e2 <= dx) { err += dx; y0 += sy; }
+      }
+    }
+    disc(cx, cy, r) { for (let j = -r; j <= r; ++j) for (let i = -r; i <= r; ++i) if (i * i + j * j <= r * r + r) this.dot(cx + i, cy + j, 1); }
+    glyph(rows, x, y) { rows.forEach((row, j) => { for (let i = 0; i < row.length; ++i) if (row[i] === "#") this.dot(x + i, y + j, 1); }); }
+
+    drawEye(e, cx, cy, inner, hScale) {
+      const P = this.pack, w = e.w;
+      let h = e.h * hScale * (1 - this.blink);
+      if (h < 2) h = 2;
+      const g = { cx: cx - inner * e.dx, w, st: e.st, sb: e.sb, lid: e.lid, cheek: e.cheek, inner };
+      const ecy = cy + e.dy;
+      g.left = g.cx - w * 0.5; g.right = g.cx + w * 0.5; g.top = ecy - h * 0.5; g.bot = ecy + h * 0.5;
+      g.rt = Math.max(0, Math.min(e.rt, Math.min(w, h) * 0.5)); g.rb = Math.max(0, Math.min(e.rb, Math.min(w, h) * 0.5));
+      const x0 = fl(g.left), x1 = Math.ceil(g.right), y0 = fl(g.top), y1 = Math.ceil(g.bot);
+      for (let y = y0; y < y1; ++y) for (let x = x0; x < x1; ++x) {
+        const px = x + 0.5, py = y + 0.5;
+        let on = inEye(g, px, py);
+        if (on && P.outline) on = !(inEye(g, px - 2, py) && inEye(g, px + 2, py) && inEye(g, px, py - 2) && inEye(g, px, py + 2));
+        if (on) this.dot(x, y, 1);
+      }
+      if (P.glint && h > 12 && !this.asleep) this.drawPupil(g, x0, x1, y0, y1);
+    }
+    // Pupil: a dark disc (lit in outline packs) with a highlight, in the part of the eye that shows (Face::drawEye).
+    drawPupil(g, x0, x1, y0, y1) {
+      const P = this.pack, r = clamp(g.w * 0.14, 3, 6);
+      let top = -1, bot = -1;
+      for (let y = y0; y < y1; ++y) if (inEye(g, g.cx, y + 0.5)) { if (top < 0) top = y; bot = y; }
+      if (top < 0) return;
+      const vcy = (top + bot + 1) * 0.5;
+      let left = -1, right = -1;
+      for (let x = x0; x < x1; ++x) if (inEye(g, x + 0.5, vcy)) { if (left < 0) left = x; right = x; }
+      if (left < 0) return;
+      const vcx = (left + right + 1) * 0.5;
+      const roomX = Math.max(0, (right - left + 1) * 0.5 - r - 2), roomY = Math.max(0, (bot - top + 1) * 0.5 - r - 1.5);
+      const px = clamp(this.pupilX + this.gazeX / 12, -1, 1), py = clamp(this.pupilY + this.gazeY / 8, -1, 1);
+      const pcx = vcx + px * roomX, pcy = vcy + py * roomY, ink = P.outline ? 1 : 0, ri = Math.ceil(r);
+      for (let y = fl(pcy) - ri; y <= fl(pcy) + ri; ++y) for (let x = fl(pcx) - ri; x <= fl(pcx) + ri; ++x) {
+        const dx = x + 0.5 - pcx, dy = y + 0.5 - pcy;
+        if (dx * dx + dy * dy <= r * r && inEye(g, x + 0.5, y + 0.5)) this.dot(x, y, ink);
+      }
+      if (!P.outline && r >= 4) {
+        const hx = fl(pcx - r * 0.5), hy = fl(pcy - r * 0.55);
+        if (inEye(g, hx + 0.5, hy + 0.5)) this.rect(hx, hy, 2, 2, 1);
+      }
+    }
+    drawMouth(cx, cy) {
+      const P = this.pack, my0 = fl(cy + this.curL.h * 0.5);
+      if (this.mouth >= 0.05 && P.mouth !== 2) {
+        const mh = 2 + fl(this.mouth * 9), mw = 20 + fl(this.mouth * 8);
+        let my = my0 + 4;
+        if (my + mh > H - 1) my = H - 1 - mh;
+        this.roundBox(cx - Math.trunc(mw / 2), my, mw, mh, Math.min(Math.trunc(mh / 2), 4), 1);
+        if (mh > 6) this.roundBox(cx - Math.trunc(mw / 2) + 3, my + 2, mw - 6, mh - 4, 2, 0);
+      } else if (P.mouth === 1) {
+        const mw = 14, my = Math.min(my0 + 6, H - 4);
+        for (let i = 0; i <= mw; ++i) {
+          const t = (i - mw * 0.5) / (mw * 0.5), yy = fl(my + this.smile * (1 - t * t) + 0.5);
+          this.dot(cx - mw / 2 + i, yy, 1); this.dot(cx - mw / 2 + i, yy + 1, 1);
+        }
+      }
+    }
+    drawFlourishes(leftOuter, rightOuter, eyeTop, eyeBottom, now) {
+      const fx = this.pack.looks[this.emotion].fx, since = now - this.since;
+      const lo = fl(leftOuter), ro = fl(rightOuter);
+      if (fx.has("pop") && since < 900) this.glyph(BANG, 116, 4);
+      if (fx.has("blush")) for (let i = 0; i < 2; ++i) {
+        const lx = lo - 8 + i * 3, rx = ro + 3 + i * 3;
+        this.line(lx, eyeBottom + 1, lx + 3, eyeBottom - 3); this.line(rx, eyeBottom + 1, rx + 3, eyeBottom - 3);
+      }
+      if (fx.has("tear") && this.tearY >= 0) {
+        const tx = ro - 3, ty = eyeBottom + fl(this.tearY);
+        this.disc(tx, ty, 2); this.line(tx, ty - 5, tx, ty - 2);
+      }
+      if (fx.has("dots")) for (let i = 0; i < this.thinkDots; ++i) this.disc(W - 26 + i * 8, 9, 2);
+      if (fx.has("steam") && fl(this.frame / 6) % 2 === 0) {
+        this.line(lo - 4, eyeTop - 4, lo - 2, eyeTop - 9); this.line(ro + 4, eyeTop - 4, ro + 2, eyeTop - 9);
+      }
+      if (fx.has("hearts")) for (const h of this.hearts) {
+        if (!h.alive || (h.age > 0.8 && this.frame % 2 === 0)) continue;
+        this.glyph(HEART, fl(h.x), fl(h.y));
+      }
+      if (fx.has("question")) this.glyph(QUESTION, 112, 3 + fl(Math.sin(this.frame * 0.15) * 2));
+      if (fx.has("sparkle")) {
+        const a = fl(this.frame / 5) % 2 === 0;
+        const pts = [a ? lo - 6 : lo - 5, a ? eyeTop + 3 : eyeBottom - 5, a ? ro + 6 : ro + 5, a ? eyeBottom - 4 : eyeTop + 2];
+        for (let k = 0; k < 2; ++k) {
+          const x = pts[k * 2], y = pts[k * 2 + 1];
+          this.line(x - 2, y, x + 2, y); this.line(x, y - 2, x, y + 2);
+        }
+      }
+    }
+    drawZeds() {
+      for (const z of this.zeds) {
+        if (!z.alive || (z.age > 0.8 && this.frame % 2 === 0)) continue;
+        const s = z.age < 0.33 ? 4 : z.age < 0.66 ? 6 : 8, x = fl(z.x), y = fl(z.y) - s;
+        if (x < 0 || x >= W - 4 || y < 0) continue;
+        for (let b = 0; b < (s >= 8 ? 2 : 1); ++b) {
+          this.line(x + b, y, x + s + b, y); this.line(x + s + b, y, x + b, y + s); this.line(x + b, y + s, x + s + b, y + s);
+        }
+      }
+    }
+    render(now = performance.now()) {
+      this.buf.fill(0);
+      const P = this.pack, look = P.looks[this.emotion], lively = !this.still && !this.asleep;
+      let bob = this.asleep ? Math.sin(this.breath) * 2 : -this.mouth * 2;
+      if (lively && look.fx.has("bounce")) bob -= Math.abs(Math.sin(this.frame * 0.18)) * 3;
+      const sway = (lively && look.fx.has("wobble")) ? Math.sin(this.frame * 0.08) * 3 : 0;
+      let cy = H / 2 + P.y + this.gazeY + bob;
+      if (this.talking) cy -= 2;
+      const gx = this.gazeX + this.jitter + sway;
+      let hScale = 1 + this.pop * look.pop;
+      hScale *= 1 - this.squint * 0.4;
+      if (this.asleep) hScale += this.twitch * 2.5;
+      let leftOuter, rightOuter;
+      if (P.cyclops) {
+        const cx = W / 2 + gx;
+        this.drawEye(this.curL, cx, cy, 1, hScale);
+        leftOuter = cx - this.curL.dx - this.curL.w / 2; rightOuter = cx - this.curL.dx + this.curL.w / 2;
+      } else {
+        const lcx = W / 2 - P.gap / 2 - this.curL.w / 2 + gx, rcx = W / 2 + P.gap / 2 + this.curR.w / 2 + gx;
+        this.drawEye(this.curL, lcx, cy, 1, hScale); this.drawEye(this.curR, rcx, cy, -1, hScale);
+        leftOuter = lcx - this.curL.dx - this.curL.w / 2; rightOuter = rcx + this.curR.dx + this.curR.w / 2;
+      }
+      const eyeTop = fl(cy - this.curL.h * hScale / 2), eyeBottom = fl(cy + this.curL.h * hScale / 2);
+      if (this.asleep) this.drawZeds();
+      else {
+        if (!this.still) this.drawFlourishes(leftOuter, rightOuter, eyeTop, eyeBottom, now);
+        this.drawMouth(W / 2 + fl(this.gazeX * 0.5), fl(cy));
+      }
+      return this.buf;
+    }
+  }
+
+  // Paint a frame onto a 128x64 canvas, lit pixels in the OLED's amber.
+  function paint(canvas, buf, c = [242, 180, 92]) {
+    const ctx = canvas._ctx || (canvas._ctx = canvas.getContext("2d"));
+    const img = canvas._img || (canvas._img = ctx.createImageData(W, H));
+    const d = img.data;
+    for (let i = 0; i < W * H; ++i) {
+      const on = buf[i], o = i * 4;
+      d[o] = on ? c[0] : 10; d[o + 1] = on ? c[1] : 13; d[o + 2] = on ? c[2] : 20; d[o + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+  function still(pack, emotion) { const s = new Sim(pack, emotion); s.setStill(emotion); return s.render(); }
+
+  return { W, H, EYE_KEYS, EYE_DEF, LIMITS, resolve, Sim, paint, still,
+           setFallback(p) { fallback = p; } };
+})();
+</script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const NAME = "Loupiot";
+  const EMOTIONS = ["neutral", "happy", "sad", "angry", "surprised", "sleepy", "thinking", "curious", "skeptical", "excited", "love", "confused"];
+  const LABELS = { neutral: "neutre", happy: "content", sad: "triste", angry: "en colère", surprised: "surpris", sleepy: "fatigué",
+    thinking: "pensif", curious: "curieux", skeptical: "sceptique", excited: "excité", love: "amoureux", confused: "perplexe" };
+  const PACKS = {"rocky":{"name":"Default","gap":16,"y":0,"cyclops":false,"outline":false,"glint":true,"mouth":"talk","asleep":{"w":30,"h":3,"rt":1,"rb":1},"emotions":{"neutral":{"w":34,"h":34,"rt":12,"rb":12},"happy":{"w":36,"h":36,"rt":12,"rb":12,"cheek":16,"fx":["blush"]},"sad":{"w":32,"h":26,"rt":10,"rb":10,"st":-9,"lid":4,"fx":["tear"]},"angry":{"w":34,"h":24,"rt":8,"rb":8,"st":10,"fx":["steam","shake"]},"surprised":{"w":38,"h":44,"rt":19,"rb":19,"fx":["pop"],"pop":0.3},"sleepy":{"w":34,"h":26,"rt":10,"rb":10,"lid":14},"thinking":{"w":30,"h":30,"rt":11,"rb":11,"lid":5,"fx":["dots"],"gaze":[7,-5]},"curious":{"w":30,"h":30,"rt":11,"rb":11,"right":{"w":38,"h":40,"rt":15,"rb":15,"dy":-2},"gaze":[-5,-3],"pop":0.15},"skeptical":{"w":34,"h":38,"rt":13,"rb":12,"st":-3,"right":{"w":34,"h":34,"rt":12,"rb":12,"lid":17},"gaze":[4,0]},"excited":{"w":38,"h":40,"rt":16,"rb":16,"cheek":10,"fx":["sparkle","bounce"],"pop":0.25},"love":{"w":36,"h":34,"rt":14,"rb":14,"cheek":12,"fx":["hearts","blush"],"pop":0.2},"confused":{"w":32,"h":36,"rt":13,"rb":12,"st":-5,"right":{"w":28,"h":24,"rt":10,"rb":10,"st":4,"dy":4},"fx":["question","wobble"]}}},"blocky":{"name":"Blocky","gap":12,"y":-2,"cyclops":false,"outline":false,"glint":false,"mouth":"talk","asleep":{"w":40,"h":4,"rt":2,"rb":2},"emotions":{"neutral":{"w":40,"h":40,"rt":8,"rb":8},"happy":{"w":42,"h":40,"rt":10,"rb":10,"cheek":22},"sad":{"w":38,"h":30,"rt":8,"rb":8,"st":-10,"lid":2,"fx":["tear"]},"angry":{"w":40,"h":28,"rt":5,"rb":8,"st":14,"fx":["shake"]},"surprised":{"w":44,"h":48,"rt":12,"rb":12,"fx":["pop"],"pop":0.3},"sleepy":{"w":40,"h":34,"rt":8,"rb":8,"lid":20},"thinking":{"w":36,"h":36,"rt":8,"rb":8,"lid":8,"fx":["dots"],"gaze":[8,-5]},"curious":{"w":36,"h":36,"rt":8,"rb":8,"right":{"w":44,"h":44,"rt":10,"rb":10,"dy":-3},"gaze":[-6,-3]},"skeptical":{"w":40,"h":42,"rt":8,"rb":8,"st":-4,"right":{"w":40,"h":40,"rt":8,"rb":8,"lid":20},"gaze":[5,0]},"excited":{"w":44,"h":44,"rt":12,"rb":12,"cheek":12,"fx":["sparkle","bounce"],"pop":0.25},"love":{"w":42,"h":38,"rt":12,"rb":12,"cheek":14,"fx":["hearts"],"pop":0.2},"confused":{"w":38,"h":42,"rt":8,"rb":8,"st":-6,"right":{"w":34,"h":28,"rt":8,"rb":8,"st":5,"dy":5},"fx":["question","wobble"]}}},"bean":{"name":"Bean","gap":36,"y":-4,"cyclops":false,"outline":false,"glint":true,"mouth":"always","asleep":{"w":18,"h":3,"rt":1,"rb":1},"emotions":{"neutral":{"w":18,"h":22,"rt":9,"rb":9,"smile":2},"happy":{"w":20,"h":20,"rt":10,"rb":10,"cheek":10,"fx":["blush"],"smile":4},"sad":{"w":18,"h":18,"rt":9,"rb":9,"st":-5,"fx":["tear"],"smile":-3},"angry":{"w":18,"h":16,"rt":6,"rb":8,"st":7,"fx":["steam"],"smile":-2},"surprised":{"w":22,"h":26,"rt":11,"rb":11,"fx":["pop"],"pop":0.35},"sleepy":{"w":18,"h":22,"rt":9,"rb":9,"lid":12,"smile":1},"thinking":{"w":16,"h":20,"rt":8,"rb":8,"lid":4,"fx":["dots"],"gaze":[6,-4]},"curious":{"w":16,"h":20,"rt":8,"rb":8,"right":{"w":22,"h":26,"rt":11,"rb":11,"dy":-2},"gaze":[-5,-3],"smile":1},"skeptical":{"w":18,"h":24,"rt":9,"rb":9,"st":-3,"right":{"w":18,"h":22,"rt":9,"rb":9,"lid":11},"gaze":[4,0],"smile":-1},"excited":{"w":22,"h":24,"rt":11,"rb":11,"cheek":8,"fx":["sparkle","bounce"],"smile":5,"pop":0.25},"love":{"w":20,"h":20,"rt":10,"rb":10,"cheek":9,"fx":["hearts","blush"],"smile":4,"pop":0.2},"confused":{"w":18,"h":24,"rt":9,"rb":9,"st":-4,"right":{"w":16,"h":16,"rt":8,"rb":8,"dy":4},"fx":["question","wobble"],"smile":-2}}},"visor":{"name":"Visor","gap":0,"y":-2,"cyclops":true,"outline":false,"glint":false,"mouth":"talk","asleep":{"w":80,"h":3,"rt":1,"rb":1},"emotions":{"neutral":{"w":84,"h":18,"rt":9,"rb":9},"happy":{"w":84,"h":22,"rt":11,"rb":11,"cheek":12},"sad":{"w":76,"h":16,"rt":8,"rb":8,"st":-6,"fx":["tear"]},"angry":{"w":84,"h":14,"rt":6,"rb":7,"st":8,"fx":["steam","shake"]},"surprised":{"w":88,"h":28,"rt":14,"rb":14,"fx":["pop"],"pop":0.3},"sleepy":{"w":84,"h":18,"rt":9,"rb":9,"lid":9},"thinking":{"w":70,"h":14,"rt":7,"rb":7,"fx":["dots"],"gaze":[10,-4]},"curious":{"w":74,"h":22,"rt":11,"rb":11,"st":-3,"gaze":[-8,-3]},"skeptical":{"w":84,"h":18,"rt":9,"rb":9,"st":6,"lid":4,"gaze":[6,0]},"excited":{"w":90,"h":24,"rt":12,"rb":12,"cheek":8,"fx":["sparkle","bounce"],"pop":0.25},"love":{"w":80,"h":22,"rt":11,"rb":11,"cheek":10,"fx":["hearts"],"pop":0.2},"confused":{"w":80,"h":18,"rt":9,"rb":9,"st":-5,"fx":["question","wobble"]}}}};
+  const canvas = $("face"), panel = $("panel");
+  let sim = null, emotion = "neutral", closeTimer = 0;
+
+  FaceKit.setFallback(FaceKit.resolve(PACKS.rocky, EMOTIONS));
+  function usePack(id) {
+    const pack = FaceKit.resolve(PACKS[id], EMOTIONS);
+    if (sim) sim.setPack(pack); else sim = new FaceKit.Sim(pack, emotion);
+    try { localStorage.setItem("pack", id); } catch (e) {}
+  }
+  function setEmotion(name) {
+    emotion = name; sim.setEmotion(name);
+    canvas.setAttribute("aria-label", NAME + " : " + LABELS[name]);
+    for (const b of $("emotions").children) b.setAttribute("aria-pressed", String(b.dataset.e === name));
+  }
+
+  for (const name of EMOTIONS) {
+    const b = document.createElement("button");
+    b.textContent = LABELS[name]; b.dataset.e = name; b.setAttribute("aria-pressed", "false");
+    b.onclick = () => setEmotion(name);
+    $("emotions").append(b);
+  }
+  for (const id in PACKS) $("pack").add(new Option(PACKS[id].name, id));
+  let saved = null; try { saved = localStorage.getItem("pack"); } catch (e) {}
+  $("pack").value = saved in PACKS ? saved : "rocky";
+  usePack($("pack").value);
+  setEmotion("neutral");
+  $("pack").onchange = () => usePack($("pack").value);
+
+  function toggle(btn, on) { btn.setAttribute("aria-pressed", String(on)); }
+  $("sleep").onclick = e => { const on = e.currentTarget.getAttribute("aria-pressed") !== "true"; toggle(e.currentTarget, on); sim.setAsleep(on); };
+  $("talk").onclick = e => { const on = e.currentTarget.getAttribute("aria-pressed") !== "true"; toggle(e.currentTarget, on); sim.talking = on; if (!on) sim.mouthLevel = 0; };
+
+  function arm() { clearTimeout(closeTimer); closeTimer = setTimeout(() => panel.classList.remove("open"), 8000); }
+  $("stage").onclick = () => { panel.classList.remove("open"); $("hint").hidden = true; };
+  panel.addEventListener("pointerdown", arm);
+  setTimeout(() => { $("hint").hidden = true; }, 5000);
+
+  /*THEME*/
+  const THEMES = [["ambre", [242, 180, 92]], ["blanc grisé", [214, 214, 206]], ["vert léger", [150, 214, 160]], ["bleu doux", [140, 190, 235]]];
+  let themeIdx = 0, lastWx = null;
+  try { themeIdx = Math.max(0, +localStorage.getItem("theme") || 0) % THEMES.length; } catch (e) {}
+  const rgb = () => THEMES[themeIdx][1];
+  function applyTheme() {
+    const [r, g, b] = rgb(), s = document.documentElement.style;
+    s.setProperty("--amber", "rgb(" + r + "," + g + "," + b + ")"); s.setProperty("--line", "rgba(" + r + "," + g + "," + b + ",.3)");
+    $("color").setAttribute("aria-label", "Couleur : " + THEMES[themeIdx][0]);
+    if (lastWx) showWx(...lastWx);
+  }
+  /*END-THEME*/
+  const fmtT = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  const fmtD = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+  function tick() {
+    const d = new Date(), t = fmtT.format(d);
+    if ($("clock").textContent !== t) { $("clock").textContent = t; $("date").textContent = fmtD.format(d); }
+  }
+  tick(); setInterval(tick, 1000);
+
+  const WX = [[0, "dégagé"], [2, "peu nuageux"], [3, "couvert"], [48, "brouillard"], [57, "bruine"], [67, "pluie"],
+    [77, "neige"], [82, "averses"], [86, "averses de neige"], [99, "orage"]];
+  const wxText = c => (WX.find(([max]) => c <= max) || [0, ""])[1];
+  let city = null; try { city = JSON.parse(localStorage.getItem("city")); } catch (e) {}
+  if (city) $("cityq").placeholder = city.name;
+  /*ICON*/
+  const SUN = [".....#.....", ".....#.....", "..#.....#..", "....###....", "...#####...", "##.#####.##", "...#####...", "....###....", "..#.....#..", ".....#.....", ".....#....."];
+  const CLOUD = ["....###....", "..#######..", ".#########.", "###########", "###########", ".#########."];
+  const DROPS = ["..#..#..#..", ".#..#..#...", "..#..#..#.."];
+  const FLAKES = [".#...#...#.", "...#...#...", ".#...#...#."];
+  const BOLT = ["......##...", ".....##....", "....#####..", "......##...", ".....##...."];
+  const BARS = ["..#######..", "", ".#########."];
+  function iconGrid(code) {
+    const g = Array.from({ length: 11 }, () => Array(11).fill(0));
+    const at = (y, x) => (g[y] && x >= 0 && x < 11) ? [y, x] : null;
+    const stamp = (rows, x, y, gap) => {   // gap : un pixel de vide autour (le nuage passe devant le soleil)
+      if (gap) rows.forEach((r, j) => [...r].forEach((ch, i) => { if (ch === "#")
+        for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const q = at(y + j + a, x + i + b); if (q) g[q[0]][q[1]] = 0; } }));
+      rows.forEach((r, j) => [...r].forEach((ch, i) => { const q = ch === "#" && at(y + j, x + i); if (q) g[q[0]][q[1]] = 1; }));
+    };
+    if (code <= 0) stamp(SUN, 0, 0);
+    else if (code <= 2) { stamp(SUN, -2, -2); stamp(CLOUD, 0, 4, true); }
+    else if (code <= 3) stamp(CLOUD, 0, 2);
+    else if (code <= 48) { stamp(CLOUD, 0, 0); stamp(BARS, 0, 7); }
+    else {
+      const snow = (code >= 71 && code <= 77) || (code >= 85 && code <= 86);
+      stamp(CLOUD, 0, 0); stamp(code >= 95 ? BOLT : snow ? FLAKES : DROPS, 0, code >= 95 ? 6 : 7);
+    }
+    return g;
+  }
+  function showWx(t, code, lo, hi) {
+    lastWx = [t, code, lo, hi];
+    $("wxt").textContent = Math.round(t) + "° " + wxText(code) + "\n" + Math.round(lo) + "° / " + Math.round(hi) + "°";
+    const cv = $("wxi"), x = cv.getContext("2d");
+    x.clearRect(0, 0, 11, 11); x.fillStyle = "rgb(" + rgb().join(",") + ")";
+    iconGrid(code).forEach((row, j) => row.forEach((on, i) => { if (on) x.fillRect(i, j, 1, 1); }));
+    cv.hidden = false;
+  }
+  /*END*/
+  let demo = -1; const DEMO = [0, 2, 3, 48, 67, 77, 99];
+  $("wxdemo").onclick = () => { demo = (demo + 1) % DEMO.length; showWx(18, DEMO[demo], 11, 22); };
+  async function loadWx() {
+    if (!city) return;
+    try {
+      const u = "https://api.open-meteo.com/v1/forecast?latitude=" + city.lat + "&longitude=" + city.lon +
+        "&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1";
+      const j = await (await fetch(u)).json(), c = j.current, d = j.daily;
+      showWx(c.temperature_2m, c.weather_code, d.temperature_2m_min[0], d.temperature_2m_max[0]);
+    } catch (e) { if (!$("wxt").textContent) $("wxt").textContent = "météo indisponible"; }   // sinon : dernier affichage
+  }
+  $("cityform").onsubmit = async e => {
+    e.preventDefault();
+    const q = $("cityq").value.trim(); if (!q) return;
+    try {
+      const j = await (await fetch("https://geocoding-api.open-meteo.com/v1/search?count=1&language=fr&name=" + encodeURIComponent(q))).json();
+      const r = j.results && j.results[0];
+      $("cityq").value = "";
+      if (!r) { $("cityq").placeholder = "Ville introuvable"; return; }
+      city = { name: r.name, lat: r.latitude, lon: r.longitude };
+      try { localStorage.setItem("city", JSON.stringify(city)); } catch (e2) {}
+      $("cityq").placeholder = city.name; loadWx();
+    } catch (e3) { $("cityq").placeholder = "Réseau indisponible"; }
+  };
+  panel.addEventListener("input", arm);
+  loadWx(); setInterval(loadWx, 30 * 60 * 1000);
+
+  /*VOICE*/
+  // Réglage : délai entre deux remarques spontanées en journée (secondes [min, max])
+  const CHAT = [600, 1500];
+  const OVERLAP = 0.12;   // secondes : le clip suivant démarre un peu avant la fin du précédent (0 = aucun chevauchement)
+  const LINES = {
+    intro: ["happy", "Salut ! Moi, c'est " + NAME + ". Je suis tout neuf !", ["confused", "Excuse mes gaffes, je ne sais pas encore bien marcher."]],
+    morning: [["happy", "Bonjour ! Tu as bien dormi ? Moi, j'ai rêvé de pixels."], ["happy", "Le jour se lève ! Et moi aussi. Enfin, presque."],
+      ["excited", "Bonjour ! Je suis tellement content de te revoir !"], ["curious", "Bonjour ! Alors, qu'est-ce qu'on fait aujourd'hui ?"],
+      ["sleepy", "Mmh... bonjour. Je crois que j'avais encore un œil fermé.", ["happy", "Ah non, les deux sont ouverts. Bonjour !"]]],
+    night: [["sleepy", "Bonne nuit. À demain, hein ?"], ["love", "Fais de beaux rêves. Je garde la lumière."],
+      ["confused", "Je ferme les yeux... Oups, un seul !", ["sleepy", "Voilà, les deux. Bonne nuit."]], ["sleepy", "Dors bien. Je veille, mais doucement."]],
+    timerStart: [["love", "D'accord, je veille sur toi. Bonne nuit."], ["sleepy", "Va, dors tranquille. Je suis là."], ["happy", "C'est parti pour le dodo ! Je garde la lumière."]],
+    timerEnd: [["sleepy", "Voilà, le minuteur est fini. Bonne nuit."], ["love", "Tu dors ? Moi, je vais éteindre l'écran. À demain !"], ["sleepy", "Je m'éteins doucement. Bonne nuit, toi."]],
+    poke: [["happy", "Coucou ! Tu m'as manqué... enfin, depuis tout à l'heure."], ["curious", "Oui ? Je t'écoute !"],
+      ["surprised", "Oh ! Tu m'as fait sursauter.", ["happy", "Mais ça va, je suis ravi !"]], ["love", "Je suis content que tu sois là."],
+      ["confused", "Attends, j'ai oublié ce que j'allais dire...", ["happy", "Ah ! Voilà : bonjour. C'était ça."]],
+      ["excited", "Un câlin ? Je n'ai pas de bras, mais je t'en envoie un !"], ["skeptical", "Tu me chatouilles l'écran, toi."], ["happy", "Hihi, ça chatouille !"]],
+    chat: [["curious", "Tu as bu de l'eau récemment ?"], ["happy", "On est bien ici, tous les deux."], ["thinking", "Je me demande à quoi tu penses..."],
+      ["curious", "Une petite pause pour t'étirer ?"], ["confused", "J'ai voulu faire un clin d'œil... et j'ai cligné des deux.", ["happy", "Raté ! Mais l'intention y était."]],
+      ["love", "Tu fais du bon travail, tu sais."], ["excited", "Il se passe quelque chose de formidable : rien ! Et c'est très bien."], ["skeptical", "Tu es sûr de ne rien avoir oublié ?"]],
+    eve: [["sleepy", "La journée a été longue ? Tu peux souffler."], ["love", "Tout doux, ce soir. Je suis là."],
+      ["sleepy", "Bientôt l'heure de dormir. Moi, j'ai déjà un peu sommeil."], ["thinking", "Il t'est arrivé quelque chose de bien aujourd'hui ?"]],
+    back: [["excited", "Te revoilà ! Je t'attendais !"], ["happy", "Ah, de retour ! J'ai compté les pixels pendant ton absence."],
+      ["love", "Tu m'as manqué, tu sais."], ["confused", "Qui est là ? Ah, c'est toi !", ["happy", "Bienvenue !"]]],
+    noMeteo: [["sad", "Je n'ai pas la météo. Choisis une ville dans les réglages."]],
+    facts: [["happy", "Les pieuvres ont trois cœurs."], ["happy", "Sur Vénus, un jour dure plus longtemps qu'une année."], ["love", "Les loutres de mer se tiennent la main pour dormir."],
+      ["curious", "Botaniquement, la banane est une baie, mais pas la fraise."], ["happy", "En été, la tour Eiffel grandit de quelques centimètres avec la chaleur."]],
+  };
+  const pick = a => a[Math.floor(Math.random() * a.length)];
+  const TONE = { neutral: [1.05, .95], happy: [1.2, 1.05], excited: [1.3, 1.15], love: [1.15, .95], curious: [1.15, 1], surprised: [1.3, 1.1],
+    thinking: [1, .9], skeptical: [.95, .95], sad: [.9, .85], sleepy: [.85, .8], confused: [1.1, 1], angry: [.9, 1.1] };   // [hauteur, vitesse]
+  const TTS = "speechSynthesis" in window;
+  // Vraie voix de Loupiot : fichiers voix/<empreinte du texte>.mp3 listés dans voix/manifest.js (généré par generer-voix.mjs)
+  function h32(s) { let x = 0x811c9dc5; for (const b of new TextEncoder().encode(s)) { x ^= b; x = Math.imul(x, 0x01000193) >>> 0; } return x.toString(16).padStart(8, "0"); }
+  const player = new Audio(), player2 = new Audio(), player3 = new Audio(), SILENCE = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
+  let voiceOn = true, unlocked = false, ready = false, frVoice = null, bubbleT = 0, sayId = 0, lastSayAt = 0, hiddenAt = 0;
+  try { voiceOn = localStorage.getItem("voice") !== "0"; } catch (e) {}
+  $("voice").setAttribute("aria-pressed", String(voiceOn));
+  setTimeout(() => { ready = true; }, 1500);   // pas de réplique pendant le démarrage
+  function pickVoice() { const v = speechSynthesis.getVoices(); frVoice = v.find(x => x.lang === "fr-FR") || v.find(x => x.lang.startsWith("fr")) || null; }
+  if (TTS) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
+  // iOS n'autorise la voix qu'après un premier geste de ta part
+  document.addEventListener("pointerdown", () => {
+    unlocked = true; if (TTS) speechSynthesis.speak(new SpeechSynthesisUtterance(""));
+    for (const a of [player, player2, player3]) { a.src = SILENCE; a.play().catch(() => {}); }   // débloque aussi la lecture des fichiers audio
+  }, { once: true });
+
+  function say([emo, text, follow, parts]) {   // bulle + émotion + bouche + voix (si activée et débloquée)
+    if (!ready || document.hidden) return;
+    const id = ++sayId, bub = $("bubble"); clearTimeout(bubbleT); lastSayAt = Date.now();
+    bub.textContent = text; bub.classList.add("show"); sim.setEmotion(emo); sim.talking = true;
+    let done = false;
+    const end = () => {
+      if (done || id !== sayId) return; done = true;
+      sim.talking = false; sim.mouthLevel = 0;
+      if (follow) { setTimeout(() => { if (sayId === id) say(follow); }, 500); return; }   // la gaffe, puis le rattrapage
+      sim.setEmotion(emotion);
+      bubbleT = setTimeout(() => bub.classList.remove("show"), 1500);
+    };
+    const est = Math.max(3500, text.length * 80), key = h32(text);
+    let fell = false;
+    const system = () => {   // voix du système, ou silence si la voix est coupée
+      if (fell) return; fell = true;
+      if (!(voiceOn && TTS && unlocked)) { setTimeout(end, est); return; }
+      [player, player2, player3].forEach(a => a.pause()); speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = "fr-FR"; if (frVoice) u.voice = frVoice; const [pt, rt] = TONE[emo] || TONE.neutral; u.pitch = pt; u.rate = rt; u.volume = mode() === "jour" ? 1 : .4;
+      u.onend = u.onerror = end; speechSynthesis.speak(u);
+      setTimeout(end, est + 8000);   // filet de sécurité
+    };
+    const have = t => window.VOIX && window.VOIX[h32(t)];
+    const seq = parts && parts.every(have) ? parts.map(t => "voix/" + h32(t) + ".mp3") : have(text) ? ["voix/" + key + ".mp3"] : null;
+    if (voiceOn && unlocked && seq) {   // la vraie voix de Loupiot, si tous les fichiers existent
+      if (TTS) speechSynthesis.cancel();
+      const ps = [player, player2, player3], vol = mode() === "jour" ? 1 : .4;   // 3 lecteurs en rotation ; iOS ignore volume
+      let i = 0, guard = 0;
+      const arm = () => { clearTimeout(guard); guard = setTimeout(end, 6000); };   // garde-fou, relancé à chaque clip
+      const load = k => { if (k < seq.length) { const q = ps[k % 3]; q.src = seq[k]; q.load(); } };   // jamais le lecteur du clip en cours ni du précédent
+      load(0);
+      const start = () => {   // joue le clip i, précharge le suivant, puis l'enchaîne un peu avant la fin de celui-ci
+        if (id !== sayId) return;
+        const k = i++, p = ps[k % 3], last = k === seq.length - 1;
+        arm(); p.volume = vol; p.onerror = system;
+        p.onended = () => { if (last) end(); else if (i === k + 1) start(); };
+        p.play().catch(system);
+        load(k + 1);
+        if (last) return;
+        const watch = () => {
+          if (id !== sayId || i !== k + 1) return;
+          if (p.currentTime > 0.05 && p.duration && p.duration - p.currentTime < OVERLAP) start(); else requestAnimationFrame(watch);
+        };
+        requestAnimationFrame(watch);
+      };
+      start();
+    } else system();
+  }
+  /*CLIPS*/
+  // Heure et météo : phrases assemblées à partir de petits clips (chaque texte a son fichier voix/<empreinte>.mp3)
+  const U = ["zéro", "un", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf", "dix", "onze", "douze", "treize", "quatorze", "quinze", "seize", "dix-sept", "dix-huit", "dix-neuf"];
+  const T = ["", "", "vingt", "trente", "quarante", "cinquante"];
+  const fr = n => n < 20 ? U[n] : T[Math.floor(n / 10)] + (n % 10 === 0 ? "" : n % 10 === 1 ? " et un" : "-" + U[n % 10]);
+  const frF = n => fr(n).replace(/un$/, "une");   // minutes au féminin : « vingt et une »
+  const hourText = h => h === 0 ? "minuit" : h === 12 ? "midi" : h === 1 ? "une heure" : h === 21 ? "vingt et une heures" : fr(h) + " heures";
+  const degs = n => Math.abs(n) <= 1 ? "degré" : "degrés";
+  const signed = n => (n < 0 ? ["moins"] : []).concat(fr(Math.abs(n)));
+  function allClips() {   // [texte, contexte avant, contexte après] : le contexte aide la voix à rester en français et fluide
+    const m = new Map(), add = (t, before = "", after = "") => { if (!m.has(t)) m.set(t, [t, before, after]); };
+    add("Il est", "", "quatorze heures trente-deux");
+    add("Dehors, il fait", "", "quatorze degrés, couvert");
+    add("moins", "Dehors, il fait", "deux degrés");
+    add("Entre", "Dehors, il fait quatorze degrés, couvert.", "onze et dix-sept degrés aujourd'hui");
+    add("et", "Entre onze", "dix-sept degrés aujourd'hui");
+    add("aujourd'hui", "Entre onze et dix-sept degrés", "");
+    add("pile", "Il est quatorze heures", "");
+    add("degré", "Dehors, il fait un", "couvert");
+    add("degrés", "Dehors, il fait quatorze", "couvert");
+    for (let h = 0; h < 24; h++) add(hourText(h), "Il est", "trente-deux");
+    for (let n = 0; n < 60; n++) { add(fr(n), "Dehors, il fait", "degrés, couvert"); add(frF(n), "Il est quatorze heures", ""); }
+    for (const [, w] of WX) add(w, "Dehors, il fait quatorze degrés,", "Entre onze et dix-sept degrés aujourd'hui");
+    return [...m.values()];
+  }
+  const timeParts = (h, m) => ["Il est", hourText(h), m ? frF(m) : "pile"];
+  function wxParts([t, c, lo, hi]) {
+    const r = Math.round; t = r(t); lo = r(lo); hi = r(hi);
+    if ([t, lo, hi].some(x => Math.abs(x) > 59)) return null;
+    return ["Dehors, il fait", ...signed(t), degs(t), wxText(c), "Entre", ...signed(lo), "et", ...signed(hi), degs(hi), "aujourd'hui"];
+  }
+  /*END-CLIPS*/
+  const ANSWERS = {
+    heure: () => {
+      const d = new Date(), h = d.getHours(), m = d.getMinutes();
+      return ["neutral", "Il est " + h + " h" + (m ? " " + String(m).padStart(2, "0") : " pile") + ".", null, timeParts(h, m)];
+    },
+    meteo: () => {
+      if (!lastWx) return LINES.noMeteo[0];
+      const r = Math.round, [t, c, lo, hi] = lastWx;
+      return ["curious", "Dehors, il fait " + r(t) + "°, " + wxText(c) + ". Entre " + r(lo) + "° et " + r(hi) + "° aujourd'hui.", null, wxParts(lastWx)];
+    },
+    truc: () => pick(LINES.facts),
+  };
+  document.querySelectorAll("#qmenu [data-q]").forEach(b => b.onclick = () => { hideCtl(); say(ANSWERS[b.dataset.q]()); });
+  $("voice").onclick = () => {
+    voiceOn = !voiceOn; $("voice").setAttribute("aria-pressed", String(voiceOn));
+    try { localStorage.setItem("voice", voiceOn ? "1" : "0"); } catch (e) {}
+    if (!voiceOn && TTS) speechSynthesis.cancel();
+  };
+  $("vtest").onclick = () => say(LINES.poke[0]);   // test de la voix
+  let lastTap = 0;   // double tap = on lui parle
+  $("stage").addEventListener("click", () => { const t = Date.now(); if (t - lastTap < 350 && mode() !== "nuit") say(pick(LINES.poke)); lastTap = t; });
+  (function scheduleChat() {   // remarque spontanée, le jour seulement
+    setTimeout(() => {
+      const m = mode();
+      if ((m === "jour" || (m === "soir" && Math.random() < .35)) && !panel.classList.contains("open") && !sim.talking && $("sleep").getAttribute("aria-pressed") !== "true")
+        say(m === "soir" ? pick(LINES.eve) : (Math.random() < .4 && weatherLine()) || pick(LINES.chat));
+      scheduleChat();
+    }, (CHAT[0] + Math.random() * (CHAT[1] - CHAT[0])) * 1000);
+  })();
+  function weatherLine() {   // une remarque selon la météo du moment, ou rien
+    if (!lastWx) return null;
+    const [t, c] = lastWx;
+    if (c >= 95) return ["surprised", "Ça gronde dehors ! Mais ici, tu ne risques rien."];
+    if ((c >= 71 && c <= 77) || c === 85 || c === 86) return ["excited", "Il neige ! Tu as regardé par la fenêtre ?"];
+    if ((c >= 51 && c <= 67) || (c >= 80 && c <= 82)) return ["happy", "Il pleut dehors. Parfait pour rester au chaud !"];
+    if (t <= 3) return ["curious", "Brrr, il fait froid dehors. Couvre-toi bien !"];
+    if (t >= 28) return ["curious", "Il fait chaud ! Pense à bien t'hydrater."];
+    return null;
+  }
+  setTimeout(() => { try { if (!localStorage.getItem("seen")) { localStorage.setItem("seen", "1"); say(LINES.intro); } } catch (e) {} }, 2500);
+  document.addEventListener("visibilitychange", () => {   // retour après plus de 30 min d'absence
+    if (document.hidden) { hiddenAt = Date.now(); return; }
+    if (hiddenAt && Date.now() - hiddenAt > 30 * 60000)
+      setTimeout(() => { if (Date.now() - lastSayAt > 3000 && mode() !== "nuit") say(pick(LINES.back)); }, 800);
+    hiddenAt = 0;
+  });
+  /*END-VOICE*/
+
+  /*CHEVET*/
+  // Réglages : heures en minutes depuis minuit ; délais au repos en secondes [min, max, émotions] (rien la nuit)
+  const CHEVET = { jour: 7 * 60 + 30, soir: 21 * 60, nuit: 23 * 60 + 30 };
+  const IDLE = { jour: [30, 90, ["curious", "curious", "thinking", "thinking", "happy", "happy", "surprised", "skeptical", "love"]], soir: [120, 300, ["sleepy", "thinking", "curious"]] };
+  let manual = "auto", peekUntil = 0, lock = null, wantAwake = true, sleepEnd = 0, sleepDone = false;
+  function store(v) { try { if (v) localStorage.setItem("sleepEnd", v); else localStorage.removeItem("sleepEnd"); } catch (e) {} }
+  try { const s = +localStorage.getItem("sleepEnd"); if (s > Date.now()) sleepEnd = s; else store(0); } catch (e) {}
+  function autoMode() {
+    const d = new Date(), m = d.getHours() * 60 + d.getMinutes();
+    return m >= CHEVET.nuit || m < CHEVET.jour ? "nuit" : m >= CHEVET.soir ? "soir" : "jour";
+  }
+  const timerOn = () => Date.now() < sleepEnd;
+  const base = () => timerOn() || sleepDone ? "nuit" : manual === "auto" ? autoMode() : manual;
+  let fallingUntil = 0, wasNight = false;
+  function mode() {   // un tap la nuit, ou les 12 s de l'endormissement, montrent le visage assombri
+    const m = base();
+    return m === "nuit" && Date.now() < Math.max(peekUntil, fallingUntil) ? "soir" : m;
+  }
+  function setSleep(on) { toggle($("sleep"), on); sim.setAsleep(on); }
+  function applyMode() {
+    if (sleepEnd && !timerOn()) { sleepEnd = 0; sleepDone = true; store(0); say(pick(LINES.timerEnd)); }   // le minuteur est fini : on reste en nuit, écran noir
+    if (sleepDone && autoMode() === "jour") sleepDone = false;                  // le matin, on repart
+    const night = base() === "nuit";
+    if (night !== wasNight) {
+      wasNight = night;
+      if (night) {
+        fallingUntil = Date.now() + 12000; setTimeout(applyMode, 12100);
+        if (!timerOn()) say(pick(LINES.night));
+        setTimeout(() => { if (base() === "nuit") setSleep(true); }, 5000);   // il finit sa phrase, puis s'endort
+      } else { setSleep(false); say(pick(LINES.morning)); }   // réveil content
+    }
+    document.body.dataset.mode = mode();
+    document.body.toggleAttribute("data-end", sleepDone && mode() === "nuit");
+    const left = Math.ceil((sleepEnd - Date.now()) / 60000);
+    $("sleepleft").textContent = left > 0 ? "Minuteur : " + left + " min" : "Minuteur";
+    $("timercancel").hidden = !(left > 0 || sleepDone);
+    syncLock();
+  }
+  $("mode").onchange = () => { manual = $("mode").value; applyMode(); };
+  $("stage").addEventListener("click", () => {
+    if (mode() === "nuit") { peekUntil = Date.now() + 10000; applyMode(); setTimeout(applyMode, 10100); }
+  });
+  applyMode(); setInterval(applyMode, 10000);
+
+  // Anti-marquage OLED : tout se décale de quelques pixels chaque minute
+  function shift() {
+    const r = () => Math.round((Math.random() * 2 - 1) * 3) + "px";
+    document.documentElement.style.setProperty("--sx", r()); document.documentElement.style.setProperty("--sy", r());
+  }
+  setInterval(shift, 60000);
+
+  // Écran allumé (Wake Lock)
+  function pressed(on) { $("awake").setAttribute("aria-pressed", String(on)); }
+  async function keepAwake() {
+    try { lock = await navigator.wakeLock.request("screen"); pressed(true); lock.onrelease = () => pressed(false); }
+    catch (e) { pressed(false); if (!("wakeLock" in navigator)) $("awake").textContent = "Écran allumé (indisponible)"; }
+  }
+  async function syncLock() {   // écran tenu allumé, sauf la nuit où seul le minuteur le garde
+    const hold = wantAwake && (base() !== "nuit" || timerOn());
+    if (hold) { if (!lock || lock.released) await keepAwake(); }
+    else if (lock && !lock.released) lock.release();
+  }
+  $("awake").onclick = () => { wantAwake = !wantAwake; syncLock(); };
+  document.querySelectorAll("#timer [data-min]").forEach(b => b.onclick = () => {
+    sleepEnd = Date.now() + b.dataset.min * 60000; sleepDone = false; store(sleepEnd); say(pick(LINES.timerStart));
+    panel.classList.remove("open"); hideCtl(); applyMode();
+  });
+  $("timercancel").onclick = () => { sleepEnd = 0; sleepDone = false; store(0); applyMode(); };
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { applyMode(); tick(); } });
+
+  // Petites expressions au repos : rares le soir, aucune la nuit
+  let idleTimer = 0;
+  function scheduleIdle() {
+    const cfg = IDLE[mode()];
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
+      const c = IDLE[mode()];
+      if (c && emotion === "neutral" && !panel.classList.contains("open") && !sim.talking && $("sleep").getAttribute("aria-pressed") !== "true") {
+        sim.setEmotion(c[2][Math.floor(Math.random() * c[2].length)]);
+        setTimeout(() => sim.setEmotion(emotion), 4000 + Math.random() * 4000);
+      }
+      scheduleIdle();
+    }, cfg ? (cfg[0] + Math.random() * (cfg[1] - cfg[0])) * 1000 : 60000);
+  }
+  scheduleIdle();
+  /*END-CHEVET*/
+
+  /*CTL*/
+  const ctl = $("ctl"), tmenu = $("timer"); let ctlTimer = 0;
+  function keepCtl() { clearTimeout(ctlTimer); ctlTimer = setTimeout(hideCtl, 6000); }
+  function showCtl() { ctl.classList.add("show"); keepCtl(); }
+  function hideCtl() {
+    ctl.classList.remove("show"); tmenu.classList.remove("open"); $("qmenu").classList.remove("open");
+    $("btn-timer").setAttribute("aria-expanded", "false"); $("btn-talk").setAttribute("aria-expanded", "false");
+  }
+  $("stage").addEventListener("click", showCtl);
+  ctl.addEventListener("pointerdown", keepCtl); tmenu.addEventListener("pointerdown", keepCtl); $("qmenu").addEventListener("pointerdown", keepCtl);
+  $("btn-timer").onclick = () => {
+    $("qmenu").classList.remove("open"); $("btn-talk").setAttribute("aria-expanded", "false");
+    const o = tmenu.classList.toggle("open"); $("btn-timer").setAttribute("aria-expanded", String(o));
+  };
+  $("btn-talk").onclick = () => {
+    tmenu.classList.remove("open"); $("btn-timer").setAttribute("aria-expanded", "false");
+    const o = $("qmenu").classList.toggle("open"); $("btn-talk").setAttribute("aria-expanded", String(o));
+  };
+  $("btn-set").onclick = () => { hideCtl(); panel.classList.add("open"); arm(); };
+  $("color").onclick = () => { themeIdx = (themeIdx + 1) % THEMES.length; try { localStorage.setItem("theme", themeIdx); } catch (e) {} applyTheme(); };
+  applyTheme();
+  /*END-CTL*/
+
+  let last = 0;
+  function loop(now) {
+    requestAnimationFrame(loop);
+    if (document.hidden || now - last < 33) return;   // 30 images/s, comme le firmware
+    last = now;
+    if (sim.talking) sim.mouthLevel = Math.max(0, Math.sin(now / 110) * 0.18 + Math.sin(now / 47) * 0.06);
+    sim.step(now); FaceKit.paint(canvas, sim.render(now), rgb());
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
+<script src="voix/manifest.js"></script>
+<script>if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});</script>
+</body>
+</html>
